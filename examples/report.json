@@ -1,0 +1,100 @@
+{
+  "schema_version": "1.0",
+  "agent_id": "local-assistant",
+  "policy_id": "engineering",
+  "policy_version": "1.0",
+  "decision": "COMPLIANT",
+  "results": [
+    {
+      "rule_id": "MOD-001",
+      "severity": "critical",
+      "status": "PASS",
+      "field_path": "model",
+      "reason_code": "SATISFIED"
+    },
+    {
+      "rule_id": "INS-001",
+      "severity": "high",
+      "status": "PASS",
+      "field_path": "instructions",
+      "reason_code": "SATISFIED"
+    },
+    {
+      "rule_id": "TLS-001",
+      "severity": "high",
+      "status": "PASS",
+      "field_path": "tools",
+      "reason_code": "SATISFIED"
+    },
+    {
+      "rule_id": "RES-001",
+      "severity": "high",
+      "status": "PASS",
+      "field_path": "resources",
+      "reason_code": "SATISFIED"
+    },
+    {
+      "rule_id": "DAT-001",
+      "severity": "critical",
+      "status": "PASS",
+      "field_path": "transfers",
+      "reason_code": "SATISFIED"
+    },
+    {
+      "rule_id": "AUT-001",
+      "severity": "medium",
+      "status": "PASS",
+      "field_path": "autonomy",
+      "reason_code": "SATISFIED"
+    },
+    {
+      "rule_id": "LIM-001",
+      "severity": "high",
+      "status": "PASS",
+      "field_path": "limits.max_duration_seconds",
+      "reason_code": "SATISFIED"
+    },
+    {
+      "rule_id": "LIM-002",
+      "severity": "medium",
+      "status": "PASS",
+      "field_path": "limits",
+      "reason_code": "SATISFIED"
+    },
+    {
+      "rule_id": "ISO-001",
+      "severity": "critical",
+      "status": "PASS",
+      "field_path": "isolation",
+      "reason_code": "SATISFIED"
+    },
+    {
+      "rule_id": "MEM-001",
+      "severity": "high",
+      "status": "PASS",
+      "field_path": "memory",
+      "reason_code": "SATISFIED"
+    },
+    {
+      "rule_id": "CRE-001",
+      "severity": "critical",
+      "status": "PASS",
+      "field_path": "credentials",
+      "reason_code": "SATISFIED"
+    },
+    {
+      "rule_id": "DEL-001",
+      "severity": "medium",
+      "status": "PASS",
+      "field_path": "delegation",
+      "reason_code": "SATISFIED"
+    },
+    {
+      "rule_id": "LOG-001",
+      "severity": "high",
+      "status": "PASS",
+      "field_path": "accountability",
+      "reason_code": "SATISFIED"
+    }
+  ]
+}

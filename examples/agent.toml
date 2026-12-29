@@ -1,0 +1,51 @@
+schema_version = "1.0"
+agent_id = "local-assistant"
+credentials = []
+tools = [
+  { id = "search", kind = "mcp", version = "1.2.0", approval_required = true }
+]
+resources = [
+  { id = "docs", kind = "database", environment = "dev", classification = "internal", actions = ["read"] }
+]
+transfers = [{ source = "docs", destination = "demo" }]
+
+[model]
+hosting = "local"
+id = "demo"
+provider = "in-house"
+revision = "2026-01"
+endpoint = "local"
+region = "on-premises"
+fallbacks = []
+
+[instructions]
+version = "1.0"
+text = "Summarize approved documents."
+dynamic = false
+
+[autonomy]
+background = false
+approval_required = true
+max_iterations = 10
+
+[limits]
+max_duration_seconds = 600
+max_total_tokens = 8000
+max_tool_calls = 5
+
+[isolation]
+sandbox = true
+network = false
+
+[memory]
+persistent = false
+retention_days = 0
+
+[delegation]
+max_children = 0
+max_depth = 0
+shared_budget = true
+
+[accountability]
+masking = true
+events = ["access", "decision"]
