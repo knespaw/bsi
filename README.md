@@ -7,7 +7,7 @@ deployment. Security teams can define the rules and trace each decision
 back to the setting and policy clause that produced it.
 
 **Stage I preview.** Validate UTF-8 JSON, TOML and YAML files and audit
-declared settings offline. The included policy checks 13 clauses across
+declared settings offline. The basic policy checks 13 clauses across
 12 domains. No model, network connection or API credentials are required.
 Signing, employee authorization and runtime enforcement are planned.
 
@@ -26,6 +26,22 @@ Run from the checkout after [setup](#setup-and-launch).
 The local example passes. The hosted example intentionally fails the model
 and network checks and exits with status 1. See the [sample JSON report](examples/report.json)
 and [v1 input contract](docs/contracts.md) for rule semantics and limitations.
+
+### Conditional policies
+
+The [analytics policy](examples/advanced-policy.yaml) allows writes to
+development data, restricts production records to selected columns and
+requires confidential transfers to use the local primary model.
+
+```bash
+./scripts/start.sh audit examples/advanced-agent.yaml --policy examples/advanced-policy.yaml
+```
+
+All 14 checks pass. In a copy of the [agent](examples/advanced-agent.yaml),
+change the destination of the second transfer to `remote-backup`. The
+`PRIVATE-ROUTE` rule will flag `transfers[1].destination_kind` and exit 1.
+See [conditional rule syntax](docs/conditions.md) for missing evidence,
+collection matching and examples.
 
 ### CLI and logging
 

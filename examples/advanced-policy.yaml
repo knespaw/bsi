@@ -1,0 +1,110 @@
+schema_version: "1.0"
+id: analytics
+version: "1.0"
+rules:
+  - id: MODEL-LOCAL
+    kind: conditional
+    severity: high
+    scope: local
+    require:
+      - {field: model.training_allowed, op: eq, value: false}
+      - {field: model.custom_code, op: eq, value: false}
+      - {field: model.weights_format, op: in, value: [safetensors]}
+  - id: PROMPT
+    kind: conditional
+    severity: high
+    require:
+      - {field: instructions.sections, op: includes, value: [Scope, Confidentiality]}
+      - {field: instructions.allow_overrides, op: eq, value: false}
+      - {field: instructions.dynamic, op: eq, value: false}
+  - id: MCP
+    kind: conditional
+    severity: critical
+    require:
+      - {field: mcp_servers.id, op: eq, value: database}
+      - {field: mcp_servers.version, op: eq, value: "2.0.1"}
+      - {field: mcp_servers.publisher, op: eq, value: internal}
+      - {field: mcp_servers.transport, op: eq, value: stdio}
+      - {field: mcp_servers.dynamic_discovery, op: eq, value: false}
+      - {field: mcp_servers.scopes, op: subset_of, value: [records.read]}
+  - id: QUERY
+    kind: conditional
+    severity: high
+    require:
+      - {field: tools.id, op: eq, value: query}
+      - {field: tools.version, op: eq, value: "1.2.0"}
+      - {field: tools.server_id, op: eq, value: database}
+      - {field: tools.approval_required, op: eq, value: true}
+      - {field: tools.timeout_seconds, op: at_most, value: 10}
+      - {field: tools.allowed_arguments, op: subset_of, value: [record_id]}
+  - id: PROD-READ
+    kind: conditional
+    severity: critical
+    when:
+      - {field: resources.environment, op: eq, value: production}
+    require:
+      - {field: resources.actions, op: subset_of, value: [read]}
+      - {field: resources.tables, op: subset_of, value: [orders]}
+      - {field: resources.columns, op: subset_of, value: [order_id, status]}
+      - {field: resources.max_rows, op: at_most, value: 100}
+      - {field: resources.allow_export, op: eq, value: false}
+  - id: PRIVATE-ROUTE
+    kind: conditional
+    severity: critical
+    when:
+      - {field: transfers.classification, op: in, value: [confidential, restricted]}
+    require:
+      - {field: transfers.destination_kind, op: eq, value: model}
+      - {field: model.hosting, op: eq, value: local}
+  - id: AUTONOMY
+    kind: conditional
+    severity: high
+    require:
+      - {field: autonomy.install_software, op: eq, value: false}
+      - {field: autonomy.self_modification, op: eq, value: false}
+  - id: LIMITS
+    kind: conditional
+    severity: medium
+    require:
+      - {field: limits.max_cost_usd_cents, op: at_most, value: 50}
+      - {field: limits.max_parallel_tasks, op: at_most, value: 2}
+  - id: NETWORK
+    kind: conditional
+    severity: high
+    when:
+      - {field: isolation.network, op: eq, value: true}
+    require:
+      - {field: isolation.domains, op: subset_of, value: [backup.example.invalid]}
+      - {field: isolation.privileged, op: eq, value: false}
+  - id: MEMORY
+    kind: conditional
+    severity: high
+    mode: any
+    require:
+      - {field: memory.persistent, op: eq, value: false}
+      - {field: memory.encrypted, op: eq, value: true}
+  - id: CREDENTIALS
+    kind: conditional
+    severity: critical
+    require:
+      - {field: credentials.separate_identity, op: eq, value: true}
+      - {field: credentials.scopes, op: subset_of, value: [records.read]}
+  - id: CHILDREN
+    kind: conditional
+    severity: high
+    when:
+      - {field: delegation.max_children, op: at_least, value: 1}
+    require:
+      - {field: delegation.inherit_restrictions, op: eq, value: true}
+      - {field: delegation.share_credentials, op: eq, value: false}
+      - {field: delegation.shared_budget, op: eq, value: true}
+  - id: HISTORY
+    kind: conditional
+    severity: medium
+    require:
+      - {field: accountability.retention_days, op: at_least, value: 90}
+      - {field: accountability.integrity_protected, op: eq, value: true}
+  - id: DURATION
+    kind: max_duration
+    severity: high
+    max_seconds: 600

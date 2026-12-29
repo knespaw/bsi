@@ -128,3 +128,14 @@ def test_cross_format(tmp_path: Path) -> None:
     assert expected.exit_code == 0
     assert len(expected.results) == 13
     assert expected.render("json") == service.audit(agent, policy).render("json")
+
+
+def test_invalid_condition_diagnostic(tmp_path: Path) -> None:
+    """Identify a broken clause without exposing its contents."""
+    path: Path = tmp_path / "policy.yaml"
+    policy: str = Path("examples/advanced-policy.yaml").read_text()
+    path.write_text(policy.replace("model.custom_code", "model.SENSITIVE"))
+    with pytest.raises(InputError) as error:
+        AuditService().audit(AGENT, path)
+    assert "rules[0].require[1]" in str(error.value)
+    assert "SENSITIVE" not in str(error.value)

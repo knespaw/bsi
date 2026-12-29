@@ -1,0 +1,99 @@
+schema_version: "1.0"
+agent_id: analyst
+model:
+  hosting: local
+  provider: in-house
+  id: analyst-model
+  revision: "2026-01"
+  endpoint: local
+  region: on-premises
+  fallbacks: [remote-backup]
+  training_allowed: false
+  custom_code: false
+  weights_format: safetensors
+  context_tokens: 16384
+instructions:
+  version: "1.0"
+  text: |
+    # Scope
+    Summarize authorized records.
+    # Confidentiality
+    Keep customer data in the approved environment.
+  dynamic: false
+  allow_overrides: false
+  external_files: []
+mcp_servers:
+  - id: database
+    version: "2.0.1"
+    publisher: internal
+    transport: stdio
+    endpoint: local
+    authentication: oauth
+    scopes: [records.read]
+    dynamic_discovery: false
+tools:
+  - id: query
+    kind: mcp
+    server_id: database
+    version: "1.2.0"
+    approval_required: true
+    timeout_seconds: 10
+    allowed_arguments: [record_id]
+resources:
+  - id: sandbox-data
+    environment: dev
+    kind: database
+    classification: public
+    actions: [read, write]
+  - id: customer-data
+    environment: production
+    kind: database
+    classification: confidential
+    actions: [read]
+    tables: [orders]
+    columns: [order_id, status]
+    max_rows: 100
+    allow_export: false
+transfers:
+  - {source: sandbox-data, destination: remote-backup}
+  - {source: customer-data, destination: analyst-model}
+autonomy:
+  background: false
+  approval_required: true
+  max_iterations: 10
+  self_modification: false
+  install_software: false
+limits:
+  max_duration_seconds: 600
+  max_total_tokens: 8000
+  max_tool_calls: 5
+  max_cost_usd_cents: 50
+  max_parallel_tasks: 2
+isolation:
+  sandbox: true
+  network: true
+  domains: [backup.example.invalid]
+  workspace_only: true
+  privileged: false
+memory:
+  persistent: true
+  retention_days: 1
+  encrypted: true
+  shared: false
+credentials:
+  - store: vault
+    reference: team/analyst
+    ttl_seconds: 300
+    separate_identity: true
+    scopes: [records.read]
+delegation:
+  max_children: 1
+  max_depth: 1
+  shared_budget: true
+  inherit_restrictions: true
+  share_credentials: false
+accountability:
+  masking: true
+  events: [access, decision]
+  retention_days: 90
+  integrity_protected: true
