@@ -42,3 +42,14 @@ def test_duplicate_servers() -> None:
                 update={"mcp_servers": agent.mcp_servers * 2}
             ).model_dump_json()
         )
+
+
+@pytest.mark.parametrize(
+    "filename", ["agent.toml", "hosted.json", "advanced-agent.yaml"]
+)
+def test_agent_round_trip(filename: str) -> None:
+    """Preserve all typed declarations when serializing to the common JSON schema."""
+    agent: AgentConfiguration = AuditService().validate(
+        Path("examples") / filename, AgentConfiguration
+    )
+    assert AgentConfiguration.model_validate_json(agent.model_dump_json()) == agent

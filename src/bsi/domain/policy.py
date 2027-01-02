@@ -1,7 +1,7 @@
 """Typed, declarative checks. Policy files cannot execute expressions."""
 
 from hashlib import sha256
-from typing import Annotated, Literal, Self
+from typing import Annotated, ClassVar, Literal, Self
 
 from pydantic import Field, model_validator
 
@@ -20,6 +20,9 @@ from bsi.domain.rule import Outcome, SecurityRule
 
 class ModelRule(SecurityRule):
     kind: Literal["model"]
+    checked_fields: ClassVar[frozenset[str]] = frozenset(
+        f"model.{name}" for name in Model.model_fields
+    )
     expected: Model
 
     def _evaluate(self, agent: AgentConfiguration) -> Outcome:
@@ -30,6 +33,9 @@ class ModelRule(SecurityRule):
 
 class InstructionRule(SecurityRule):
     kind: Literal["instructions"]
+    checked_fields: ClassVar[frozenset[str]] = frozenset(
+        {"instructions.version", "instructions.dynamic", "instructions.text"}
+    )
     version: str
     digest: str = Field(pattern=r"^[0-9a-f]{64}$")
 
@@ -43,6 +49,9 @@ class InstructionRule(SecurityRule):
 
 class ToolRule(SecurityRule):
     kind: Literal["tools"]
+    checked_fields: ClassVar[frozenset[str]] = frozenset(
+        f"tools.{name}" for name in Tool.model_fields
+    )
     allowed: tuple[Tool, ...]
 
     def _evaluate(self, agent: AgentConfiguration) -> Outcome:
@@ -51,6 +60,9 @@ class ToolRule(SecurityRule):
 
 class ResourceRule(SecurityRule):
     kind: Literal["resources"]
+    checked_fields: ClassVar[frozenset[str]] = frozenset(
+        {"resources.id", "resources.environment", "resources.kind", "resources.actions"}
+    )
     allowed_ids: tuple[Identifier, ...]
     environments: tuple[str, ...]
     resource_kinds: tuple[str, ...]
@@ -70,6 +82,9 @@ class ResourceRule(SecurityRule):
 
 class TransferRule(SecurityRule):
     kind: Literal["transfers"]
+    checked_fields: ClassVar[frozenset[str]] = frozenset(
+        {"transfers.classification", "transfers.destination"}
+    )
     allowed_classes: tuple[Classification, ...]
     destinations: tuple[Identifier, ...]
 
@@ -86,6 +101,9 @@ class TransferRule(SecurityRule):
 
 class AutonomyRule(SecurityRule):
     kind: Literal["autonomy"]
+    checked_fields: ClassVar[frozenset[str]] = frozenset(
+        {"autonomy.approval_required", "autonomy.background", "autonomy.max_iterations"}
+    )
     max_iterations: Count
 
     def _evaluate(self, agent: AgentConfiguration) -> Outcome:
@@ -98,6 +116,9 @@ class AutonomyRule(SecurityRule):
 
 class BudgetRule(SecurityRule):
     kind: Literal["max_duration"]
+    checked_fields: ClassVar[frozenset[str]] = frozenset(
+        {"limits.max_duration_seconds"}
+    )
     max_seconds: Count
 
     def _evaluate(self, agent: AgentConfiguration) -> Outcome:
@@ -109,6 +130,9 @@ class BudgetRule(SecurityRule):
 
 class TokenRule(SecurityRule):
     kind: Literal["budget"]
+    checked_fields: ClassVar[frozenset[str]] = frozenset(
+        {"limits.max_total_tokens", "limits.max_tool_calls"}
+    )
     max_tokens: Count
     max_calls: Count
 
@@ -121,6 +145,9 @@ class TokenRule(SecurityRule):
 
 class IsolationRule(SecurityRule):
     kind: Literal["isolation"]
+    checked_fields: ClassVar[frozenset[str]] = frozenset(
+        {"isolation.sandbox", "isolation.network"}
+    )
     allow_network: bool
 
     def _evaluate(self, agent: AgentConfiguration) -> Outcome:
@@ -132,6 +159,9 @@ class IsolationRule(SecurityRule):
 
 class MemoryRule(SecurityRule):
     kind: Literal["memory"]
+    checked_fields: ClassVar[frozenset[str]] = frozenset(
+        {"memory.retention_days", "memory.persistent"}
+    )
     max_days: Count
 
     def _evaluate(self, agent: AgentConfiguration) -> Outcome:
@@ -143,6 +173,9 @@ class MemoryRule(SecurityRule):
 
 class CredentialRule(SecurityRule):
     kind: Literal["credentials"]
+    checked_fields: ClassVar[frozenset[str]] = frozenset(
+        {"credentials.store", "credentials.ttl_seconds"}
+    )
     allowed_stores: tuple[Identifier, ...]
     max_ttl_seconds: Count
 
@@ -157,6 +190,9 @@ class CredentialRule(SecurityRule):
 
 class DelegationRule(SecurityRule):
     kind: Literal["delegation"]
+    checked_fields: ClassVar[frozenset[str]] = frozenset(
+        {"delegation.shared_budget", "delegation.max_children", "delegation.max_depth"}
+    )
     max_children: Count
     max_depth: Count
 
@@ -170,6 +206,9 @@ class DelegationRule(SecurityRule):
 
 class AccountabilityRule(SecurityRule):
     kind: Literal["accountability"]
+    checked_fields: ClassVar[frozenset[str]] = frozenset(
+        {"accountability.masking", "accountability.events"}
+    )
     required_events: tuple[str, ...]
 
     def _evaluate(self, agent: AgentConfiguration) -> Outcome:

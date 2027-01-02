@@ -41,3 +41,19 @@ def test_no_leaks(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert output.out == ""
     assert "INVALID_INPUT" in output.err
     assert "private-marker" not in output.err
+
+
+def test_policy_arguments(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Exercise repeated arguments, validation and output errors."""
+    assert main(["validate", "a", "b"]) == 2
+    assert main(["audit", "--policy", "examples/policies"]) == 2
+    assert main(["validate", "examples/policies", "--kind", "policy"]) == 0
+    args: list[str] = ["audit", "--policy", "examples/policies", "examples/agent.toml"]
+    assert main(args) == 0
+    target: Path = tmp_path / "report.json"
+    assert main([*args, "-o", str(target)]) == 0
+    expected: str = target.read_text()
+    capsys.readouterr()
+    assert main([*args, "--output", str(target)]) == 2
+    assert target.read_text() == expected
+    assert "OUTPUT_ERROR" in capsys.readouterr().err

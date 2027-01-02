@@ -14,12 +14,17 @@ bsi/
 │   ├── contracts.md
 │   ├── controls.md
 │   ├── roadmap.md
+│   ├── stage-i-review.md
 │   └── reports/                          # Local verification summaries (generated)
 ├── examples/                             # Agent declarations, policies and expected report
 │   ├── advanced-agent.yaml
 │   ├── advanced-policy.yaml
 │   ├── agent.toml
 │   ├── hosted.json
+│   ├── policies/                         # Compatible policy parts
+│   │   ├── 01-duration.toml
+│   │   ├── 02-network.yaml
+│   │   └── 03-budget.json
 │   ├── policy.yaml
 │   └── report.json
 ├── opis.pdf                              # Course requirements (local)
@@ -35,6 +40,7 @@ bsi/
 │   │   │   └── audit.py
 │   │   ├── domain/                       # Typed configurations, predicates and rules
 │   │   │   ├── __init__.py
+│   │   │   ├── composition.py
 │   │   │   ├── conditions.py
 │   │   │   ├── models.py
 │   │   │   ├── policy.py
@@ -42,7 +48,8 @@ bsi/
 │   │   ├── infrastructure/               # File parsing and event logging
 │   │   │   ├── __init__.py
 │   │   │   ├── events.py
-│   │   │   └── loader.py
+│   │   │   ├── loader.py
+│   │   │   └── output.py
 │   │   └── main.py                       # CLI entry point
 │   └── tests/
 │       ├── integration/                  # End-to-end CLI and tooling tests
@@ -51,15 +58,19 @@ bsi/
 │       │   ├── test_example_validation.py
 │       │   ├── test_hosted_audit.py
 │       │   ├── test_invalid_examples.py
+│       │   ├── test_policy_conflict.py
+│       │   ├── test_policy_sources.py
 │       │   ├── test_start.py
 │       │   ├── test_typecheck.py
 │       │   └── test_unknown_revision.py
 │       └── unit/                         # Unit tests
 │           ├── test_audit.py
+│           ├── test_composition.py
 │           ├── test_conditions.py
 │           ├── test_loader.py
 │           ├── test_main.py
 │           ├── test_models.py
+│           ├── test_output.py
 │           ├── test_rule.py
 │           ├── test_ruff.py
 │           └── test_scripts.py

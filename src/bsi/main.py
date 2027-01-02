@@ -9,9 +9,9 @@ from typing import NoReturn
 
 from bsi.application.audit import AuditReport, AuditService
 from bsi.domain.models import AgentConfiguration
-from bsi.domain.policy import SecurityPolicy
 from bsi.infrastructure.events import configure_logging, event
 from bsi.infrastructure.loader import InputError
+from bsi.infrastructure.output import OutputError, save_report
 
 
 class Parser(argparse.ArgumentParser):
@@ -66,14 +66,35 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     ):
         sub = commands.add_parser(name, help=description, allow_abbrev=False)
         options(sub)
-        sub.add_argument("file", type=Path, help="JSON, TOML or YAML document.")
         if name == "validate":
+            sub.add_argument(
+                "files", type=Path, nargs="+", help="Agent file or policy sources."
+            )
             sub.add_argument("--kind", choices=("agent", "policy"), default="agent")
         else:
-            sub.add_argument("--policy", type=Path, required=True)
+            sub.add_argument("file", type=Path, nargs="?", help="Agent document.")
+            sub.add_argument(
+                "--policy",
+                type=Path,
+                required=True,
+                action="extend",
+                nargs="+",
+                help="Policy files or directories. Repeatable.",
+            )
+            sub.add_argument(
+                "-o",
+                "--output",
+                type=Path,
+                help="Save JSON to a new file in an existing directory.",
+            )
     args: argparse.Namespace = parser.parse_args(argv)
     if sum(hasattr(args, k) for k in ("verbose", "quiet", "log_level")) > 1:
         raise InputError("Select one verbosity option.")
+    if args.command == "audit" and args.file is None:
+        # A leading --policy with nargs="+" also consumes a trailing agent path.
+        if len(args.policy) < 2:
+            raise InputError("An agent file and at least one policy are required.")
+        args.file = args.policy.pop()
     return args
 
 
@@ -93,14 +114,24 @@ def main(argv: list[str] | None = None) -> int:
         output: str = getattr(args, "format", "text")
         if args.command == "validate":
             if args.kind == "policy":
-                service.validate(args.file, SecurityPolicy)
+                service.load_policy(args.files)
             else:
-                service.validate(args.file, AgentConfiguration)
+                if len(args.files) != 1:
+                    raise InputError("Expected exactly one agent document.")
+                service.validate(args.files[0], AgentConfiguration)
             print('{"valid":true}' if output == "json" else "VALID")
             return 0
         report: AuditReport = service.audit(args.file, args.policy)
-        print(report.render(output))
+        rendered: str = report.render(output)
+        if args.output is not None:
+            save_report(
+                args.output, rendered if output == "json" else report.render("json")
+            )
+        print(rendered)
         return report.exit_code
+    except OutputError as exc:
+        event(logging.ERROR, str(exc), reason="OUTPUT_ERROR")
+        return 2
     except InputError as exc:
         event(logging.ERROR, str(exc), reason="INVALID_INPUT")
         return 2

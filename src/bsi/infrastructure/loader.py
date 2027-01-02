@@ -4,12 +4,14 @@ import json
 import logging
 import math
 import tomllib
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 import yaml
 
 from bsi.infrastructure.events import event
 
+FORMATS: tuple[str, ...] = (".json", ".toml", ".yaml", ".yml")
 MAX_BYTES: int = 1_048_576
 MAX_DEPTH: int = 32
 MAX_ITEMS: int = 1024
@@ -81,7 +83,7 @@ class DocumentLoader:
     def read(self, path: Path) -> bytes:
         """Read one regular file without following document references."""
         suffix: str = path.suffix.lower()
-        if suffix not in (".json", ".toml", ".yaml", ".yml"):
+        if suffix not in FORMATS:
             raise InputError("Expected a .json, .toml, .yaml or .yml file.")
         event(
             logging.DEBUG, "Reading document", component=type(self), encoding=suffix[1:]
@@ -111,3 +113,23 @@ class DocumentLoader:
             raise InputError("Cannot read the input file.") from None
         except (ValueError, yaml.YAMLError, RecursionError, OverflowError):  # fmt: skip
             raise InputError(f"Invalid UTF-8 {suffix[1:].upper()} document.") from None
+
+
+def policy_files(sources: Iterable[Path]) -> Iterator[Path]:
+    """Expand each directory in filename order without descending into subfolders."""
+    for source in sources:
+        if not source.is_dir():
+            yield source
+            continue
+        try:
+            files: list[Path] = sorted(
+                path
+                for path in source.iterdir()
+                if path.suffix.lower() in FORMATS and not path.is_dir()
+            )
+        except OSError:
+            raise InputError("Cannot list the policy directory.") from None
+        if not files:
+            raise InputError("Policy directory contains no JSON, TOML or YAML files.")
+        event(logging.DEBUG, "Policy directory expanded", count=len(files))
+        yield from files

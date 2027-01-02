@@ -1,16 +1,18 @@
 """Offline evaluation and deterministic, value-free audit findings."""
 
 import logging
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Final, Literal
 
 from pydantic import ValidationError
 
+from bsi.domain.composition import PolicyBundle, PolicyConflict
 from bsi.domain.models import AgentConfiguration, Record
 from bsi.domain.policy import SecurityPolicy
 from bsi.domain.rule import SecurityRule, Status
 from bsi.infrastructure.events import event
-from bsi.infrastructure.loader import DocumentLoader, InputError
+from bsi.infrastructure.loader import DocumentLoader, InputError, policy_files
 
 type Decision = Literal["COMPLIANT", "NON_COMPLIANT", "INDETERMINATE"]
 
@@ -87,7 +89,7 @@ class PolicyEngine:
         )
 
     def evaluate(
-        self, agent: AgentConfiguration, policy: SecurityPolicy
+        self, agent: AgentConfiguration, policy: SecurityPolicy | PolicyBundle
     ) -> AuditReport:
         results: tuple[RuleResult, ...] = tuple(
             self.evaluate_rule(agent, rule) for rule in policy.rules
@@ -154,8 +156,25 @@ class AuditService:
         event(logging.INFO, "Document validated", component=type(self), kind=kind)
         return document
 
-    def audit(self, agent: Path, policy: Path) -> AuditReport:
+    def load_policy(self, sources: Path | Sequence[Path]) -> PolicyBundle:
+        """Validate all declarations and stop on the first conflicting policy part."""
+        paths: Iterator[Path] = policy_files(
+            [sources] if isinstance(sources, Path) else sources
+        )
+
+        def documents() -> Iterator[SecurityPolicy]:
+            for index, path in enumerate(paths, start=1):
+                try:
+                    yield self.validate(path, SecurityPolicy)
+                except InputError as exc:
+                    raise InputError(f"Policy part {index}. {exc}") from None
+
+        try:
+            return PolicyBundle.merge(documents())
+        except PolicyConflict as exc:
+            raise InputError(str(exc)) from None
+
+    def audit(self, agent: Path, policy: Path | Sequence[Path]) -> AuditReport:
         return self.engine.evaluate(
-            self.validate(agent, AgentConfiguration),
-            self.validate(policy, SecurityPolicy),
+            self.validate(agent, AgentConfiguration), self.load_policy(policy)
         )

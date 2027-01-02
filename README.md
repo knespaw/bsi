@@ -27,6 +27,29 @@ The local example passes. The hosted example intentionally fails the model
 and network checks and exits with status 1. See the [sample JSON report](examples/report.json)
 and [v1 input contract](docs/contracts.md) for rule semantics and limitations.
 
+### Policy files and JSON output
+
+```bash
+./scripts/start.sh validate examples/policies --kind policy
+./scripts/start.sh audit examples/agent.toml --policy examples/policies -o audit.json
+./scripts/start.sh audit examples/agent.toml --policy examples/policies/01-duration.toml examples/policies/02-network.yaml --policy examples/policies/03-budget.json
+```
+
+The two audits evaluate the same three rules. Give the agent path first.
+Use one or more files or directories after `--policy`, or repeat the option.
+Directory expansion is nonrecursive and ordered by filename. Keep reports
+outside the policy directory because every supported document there is input.
+
+Use `-o PATH` or `--output PATH` on `audit` for a JSON copy, independent of
+`--format`. Without it, nothing is saved. The parent directory must exist
+and support hard links. Existing paths are never overwritten. All completed
+decisions can be saved, including violations and missing evidence. Invalid
+inputs and policy conflicts stop the audit before writing. A write failure
+returns 2 with an OUTPUT_ERROR diagnostic.
+
+See the [composition contract](docs/contracts.md#combining-policy-documents)
+and [Stage I review](docs/stage-i-review.md).
+
 ### Conditional policies
 
 The [analytics policy](examples/advanced-policy.yaml) allows writes to
@@ -68,7 +91,7 @@ count and diagnostic reason. Keep identifiers free of sensitive data.
 Redirect stderr separately to retain events in a file.
 
 Exit codes are 0 for valid input or compliance, 1 for policy violations,
-2 for invalid input and 3 for insufficient evidence or no applicable rules.
+2 for invalid input or output errors and 3 for insufficient evidence or no applicable rules.
 Validation alone makes no compliance decision.
 
 ## Planned workflow

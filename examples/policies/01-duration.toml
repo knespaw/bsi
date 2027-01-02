@@ -1,0 +1,9 @@
+schema_version = "1.0"
+id = "engineering"
+version = "1.0"
+
+[[rules]]
+id = "LIM-001"
+kind = "max_duration"
+severity = "high"
+max_seconds = 600

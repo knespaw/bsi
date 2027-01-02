@@ -11,6 +11,7 @@ from bsi.infrastructure.loader import (
     MAX_ITEMS,
     DocumentLoader,
     InputError,
+    policy_files,
 )
 
 
@@ -72,3 +73,23 @@ def test_read_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(Path, "open", denied)
     with pytest.raises(InputError, match="Cannot read"):
         DocumentLoader().read(path)
+
+
+def test_policy_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ignore unrelated files and subdirectories without ignoring missing input."""
+    (tmp_path / "note.txt").touch()
+    nested: Path = tmp_path / "nested"
+    nested.mkdir()
+    (nested / "sub.json").touch()
+    with pytest.raises(InputError, match="contains no"):
+        list(policy_files([tmp_path]))
+    part: Path = tmp_path / "POLICY.YML"
+    part.touch()
+    assert list(policy_files([tmp_path])) == [part]
+
+    def denied(path: Path) -> None:
+        raise PermissionError
+
+    monkeypatch.setattr(Path, "iterdir", denied)
+    with pytest.raises(InputError, match="Cannot list"):
+        list(policy_files([tmp_path]))

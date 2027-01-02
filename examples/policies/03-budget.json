@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "id": "engineering",
+  "version": "1.1",
+  "rules": [
+    {
+      "id": "LIM-002",
+      "kind": "budget",
+      "severity": "medium",
+      "max_tokens": 8000,
+      "max_calls": 5
+    }
+  ]
+}

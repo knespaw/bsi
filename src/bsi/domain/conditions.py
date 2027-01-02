@@ -146,6 +146,11 @@ class ConditionalRule(SecurityRule):
     require: tuple[Predicate, ...] = Field(min_length=1, max_length=16)
     mode: Literal["all", "any"] = "all"
 
+    @property
+    def checked_fields(self) -> frozenset[str]:
+        """Both selectors and requirements reserve a field across policy files."""
+        return frozenset(p.field for p in (*self.when, *self.require))
+
     @cached_property
     def collection(self) -> str | None:
         """Allow one repeated group per rule to avoid accidental cross-products."""
