@@ -140,16 +140,21 @@ def test_invalid_condition_diagnostic(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("duration", "scope", "status", "reason"),
+    ("duration", "scope", "status", "reason", "remediation"),
     [
-        ("600", "all", "PASS", "SATISFIED"),
-        ("601", "local", "FAIL", "DURATION_EXCEEDED"),
-        ('"unknown"', "all", "UNKNOWN", "MISSING_EVIDENCE"),
-        ("601", "hosted", "NOT_APPLICABLE", "SCOPE_MISMATCH"),
+        ("600", "all", "PASS", "SATISFIED", "NONE"),
+        ("601", "local", "FAIL", "DURATION_EXCEEDED", "ADJUST_MAX_DURATION_SECONDS"),
+        ('"unknown"', "all", "UNKNOWN", "MISSING_EVIDENCE", "PROVIDE_EVIDENCE"),
+        ("601", "hosted", "NOT_APPLICABLE", "SCOPE_MISMATCH", "NONE"),
     ],
 )
 def test_rule_result_metadata(
-    tmp_path: Path, duration: str, scope: str, status: str, reason: str
+    tmp_path: Path,
+    duration: str,
+    scope: str,
+    status: str,
+    reason: str,
+    remediation: str,
 ) -> None:
     """Preserve field overrides and distinguish fixed and derived reason codes."""
     agent: Path = tmp_path / "agent.toml"
@@ -169,6 +174,7 @@ def test_rule_result_metadata(
     assert findings["LIM-001"].field_path == "limits.max_duration_seconds"
     assert findings["LIM-001"].status == status
     assert findings["LIM-001"].reason_code == reason
+    assert findings["LIM-001"].remediation_code == remediation
     assert findings["LIM-002"].field_path == "limits.max_total_tokens"
     assert findings["LIM-002"].reason_code == "BUDGET_VIOLATION"
 

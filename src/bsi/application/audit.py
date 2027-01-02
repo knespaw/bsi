@@ -9,7 +9,12 @@ from pydantic import ValidationError
 
 from bsi.domain.composition import PolicyBundle, PolicyConflict
 from bsi.domain.conditions import ConditionalRule
-from bsi.domain.inspection import CATEGORIES, inspect_instructions
+from bsi.domain.inspection import (
+    CATEGORIES,
+    INSTRUCTION_FIELD,
+    INSTRUCTION_SECTION,
+    inspect_instructions,
+)
 from bsi.domain.models import AgentConfiguration, Record
 from bsi.domain.policy import SecurityPolicy
 from bsi.domain.rule import BuiltinRule, Outcome, SecurityRule, Status
@@ -18,12 +23,47 @@ from bsi.infrastructure.loader import DocumentLoader, InputError, policy_files
 
 type Decision = Literal["COMPLIANT", "NON_COMPLIANT", "INDETERMINATE"]
 
-_STATUS_REASONS: Final[dict[Status, str]] = {
-    "PASS": "SATISFIED",
-    "NOT_APPLICABLE": "SCOPE_MISMATCH",
-    "UNKNOWN": "MISSING_EVIDENCE",
+_EXIT_CODES: Final[dict[Decision, int]] = {
+    "COMPLIANT": 0,
+    "NON_COMPLIANT": 1,
+    "INDETERMINATE": 3,
+}
+
+NO_REMEDIATION: Final[str] = "NONE"
+PROVIDE_EVIDENCE: Final[str] = "PROVIDE_EVIDENCE"
+ADJUST_FIELD: Final[str] = "ADJUST_{field}"
+REVIEW_RULE: Final[str] = "REVIEW_{kind}"
+REMOVE_RISK: Final[str] = "REMOVE_{category}"
+
+# Reason, remediation and public message for each non-failure status.
+_STATUS_DEFAULTS: Final[dict[Status, tuple[str, str, str]]] = {
+    "PASS": ("SATISFIED", NO_REMEDIATION, "Requirement satisfied."),
+    "NOT_APPLICABLE": ("SCOPE_MISMATCH", NO_REMEDIATION, "Section does not apply."),
+    "UNKNOWN": ("MISSING_EVIDENCE", PROVIDE_EVIDENCE, "Missing evidence for {path}."),
 }
 _FAILURE_REASONS: Final[dict[str, str]] = {"max_duration": "DURATION_EXCEEDED"}
+_VIOLATION_CODE: Final[str] = "{kind}_VIOLATION"
+_VIOLATION_MESSAGE: Final[str] = "{path} violates the policy."
+_NO_ALTERNATIVE: Final[str] = "No alternative satisfied the policy."
+_RISK_MESSAGE: Final[str] = "Review instructions for possible {category}."
+
+_VERSION_HINT: Final[str] = "Provide an exact version, date revision or SHA-256 digest."
+_FIELD_HINTS: Final[dict[str, str]] = {
+    "version": _VERSION_HINT,
+    "revision": _VERSION_HINT,
+    "engine_version": _VERSION_HINT,
+    "num": "Provide a positive integer unique within the section.",
+    "message": "Use a public single-line literal up to 240 characters.",
+}
+_PUBLIC_ERRORS: Final[frozenset[str]] = frozenset(
+    {
+        "policy_conflict",
+        "section_id",
+        "policy_complexity",
+        "selector_conflict",
+        "rule_number",
+    }
+)
 
 
 class RuleResult(Record):
@@ -48,7 +88,7 @@ class AuditReport(Record):
 
     @property
     def exit_code(self) -> int:
-        return {"COMPLIANT": 0, "NON_COMPLIANT": 1, "INDETERMINATE": 3}[self.decision]
+        return _EXIT_CODES[self.decision]
 
     def render(self, output: str) -> str:
         """Keep all diagnostics off the report channel."""
@@ -77,33 +117,30 @@ class PolicyEngine:
         outcome: Outcome = rule.evaluate(agent)
         status, path = outcome.status, outcome.path
         number: int | None = rule.num if isinstance(rule, BuiltinRule) else outcome.num
-        remediation: str = "NONE"
+        remediation: str
         message: str
         reason: str
         if status == "FAIL":
-            reason = _FAILURE_REASONS.get(rule.kind) or f"{rule.kind.upper()}_VIOLATION"
-            remediation = (
-                "ADJUST_" + path.split(".")[-1].upper()
-                if outcome.detail
-                else f"REVIEW_{rule.kind.upper()}"
+            kind: str = rule.kind.upper()
+            reason = _FAILURE_REASONS.get(rule.kind) or _VIOLATION_CODE.format(
+                kind=kind
             )
-            message = f"{path} violates the policy."
+            remediation = (
+                ADJUST_FIELD.format(field=path.rpartition(".")[2].upper())
+                if outcome.detail
+                else REVIEW_RULE.format(kind=kind)
+            )
+            message = _VIOLATION_MESSAGE.format(path=path)
             if isinstance(rule, ConditionalRule) and rule.mode == "any":
-                message = "No alternative satisfied the policy. " + message
+                message = f"{_NO_ALTERNATIVE} {message}"
             if outcome.detail:
                 message += " " + outcome.detail
             for note in (rule.message, outcome.message):
                 if note:
                     message += " " + note
         else:
-            reason = _STATUS_REASONS[status]
-            if status == "UNKNOWN":
-                remediation = "PROVIDE_EVIDENCE"
-                message = f"Missing evidence for {path}."
-            elif status == "PASS":
-                message = "Requirement satisfied."
-            else:
-                message = "Section does not apply."
+            reason, remediation, template = _STATUS_DEFAULTS[status]
+            message = template.format(path=path)
         event(
             logging.DEBUG,
             "Rule evaluated",
@@ -145,22 +182,23 @@ class PolicyEngine:
                 logging.DEBUG,
                 "Instruction risk detected",
                 component=type(self),
-                section="BSI-INSTRUCTIONS",
+                section=INSTRUCTION_SECTION,
                 num=num,
                 reason=category,
-                field_path="instructions.text",
+                field_path=INSTRUCTION_FIELD,
             )
             alerts.append(
                 RuleResult(
-                    rule_id="BSI-INSTRUCTIONS",
+                    rule_id=INSTRUCTION_SECTION,
                     num=num,
                     severity="critical",
                     status="FAIL",
-                    field_path="instructions.text",
+                    field_path=INSTRUCTION_FIELD,
                     reason_code=category,
-                    remediation_code=f"REMOVE_{category}",
-                    message="Review instructions for possible "
-                    f"{category.lower().replace('_', ' ')}.",
+                    remediation_code=REMOVE_RISK.format(category=category),
+                    message=_RISK_MESSAGE.format(
+                        category=category.lower().replace("_", " ")
+                    ),
                 )
             )
         results: tuple[RuleResult, ...] = tuple(alerts) + tuple(
@@ -234,31 +272,14 @@ class AuditService:
                 field += f".{location[3]}[{location[4]}]"
             detail: str = (
                 first["msg"]
-                if first["type"]
-                in {
-                    "policy_conflict",
-                    "section_id",
-                    "policy_complexity",
-                    "selector_conflict",
-                    "rule_number",
-                }
+                if first["type"] in _PUBLIC_ERRORS
                 else "Check the v1 schema."
             )
-            if location and location[-1] in (
-                "version",
-                "revision",
-                "engine_version",
-                "num",
-                "message",
-            ):
+            leaf: int | str = location[-1] if location else ""
+            if isinstance(leaf, str) and leaf in _FIELD_HINTS:
                 if len(location) > 1:
-                    field += f".{location[-1]}"
-            if location and location[-1] in ("version", "revision", "engine_version"):
-                detail = "Provide an exact version, date revision or SHA-256 digest."
-            elif location and location[-1] == "num":
-                detail = "Provide a positive integer unique within the section."
-            elif location and location[-1] == "message":
-                detail = "Use a public single-line literal up to 240 characters."
+                    field += f".{leaf}"
+                detail = _FIELD_HINTS[leaf]
             raise InputError(
                 f"Invalid {kind} {field} ({first['type']}). {detail}"
             ) from None

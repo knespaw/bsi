@@ -8,6 +8,7 @@ from typing import Literal, Self, get_args, get_origin
 from pydantic import Field, TypeAdapter, model_validator
 from pydantic_core import PydanticCustomError
 
+from bsi.domain.inspection import INSTRUCTION_FIELD
 from bsi.domain.models import (
     Accountability,
     AgentConfiguration,
@@ -68,7 +69,7 @@ class Predicate(Record):
         """Reject unknown fields and operator/type mismatches at policy load time."""
         group, _, name = self.field.partition(".")
         model: type[Record] | None = _SINGLE.get(group) or _MANY.get(group)
-        if self.field in ("instructions.text", "credentials.reference"):
+        if self.field in (INSTRUCTION_FIELD, "credentials.reference"):
             raise ValueError("This field contains private data.")
         if self.field == "instructions.sections":
             annotation: object = tuple[str, ...]

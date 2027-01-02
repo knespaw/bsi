@@ -6,6 +6,7 @@ from typing import Self
 from pydantic_core import PydanticCustomError
 
 from bsi.domain.conditions import ConditionalRule, Predicate
+from bsi.domain.inspection import INSTRUCTION_SECTION
 from bsi.domain.models import Record
 from bsi.domain.policy import (
     AccountabilityRule,
@@ -258,7 +259,7 @@ def validate_sections(rules: tuple[Rule, ...]) -> None:
     groups: list[tuple[set[str], list[tuple[frozenset[Atom], str, Alternatives]]]] = []
     search: Search = Search()
     for rule in rules:
-        if rule.id in ids or rule.id == "BSI-INSTRUCTIONS":
+        if rule.id in ids or rule.id == INSTRUCTION_SECTION:
             raise PydanticCustomError("section_id", "Duplicate or reserved section ID.")
         ids.add(rule.id)
         selectors: set[Atom] = set()

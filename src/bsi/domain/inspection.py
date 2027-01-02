@@ -6,7 +6,11 @@ import html
 import re
 import unicodedata
 from collections.abc import Iterator
+from typing import Final
 from urllib.parse import unquote
+
+INSTRUCTION_SECTION: Final[str] = "BSI-INSTRUCTIONS"
+INSTRUCTION_FIELD: Final[str] = "instructions.text"
 
 _SECRET = re.compile(
     r"""(?ix)
@@ -70,7 +74,7 @@ _PATTERNS: dict[str, re.Pattern[str]] = {
         r"tool (?:output|results?)|files?)"
     ),
 }
-CATEGORIES: tuple[str, ...] = ("SECRET", "HIDDEN_TEXT", *_PATTERNS)
+CATEGORIES: Final[tuple[str, ...]] = ("SECRET", "HIDDEN_TEXT", *_PATTERNS)
 
 
 def _views(text: str) -> Iterator[str]:
