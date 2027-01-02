@@ -72,7 +72,21 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
             )
             sub.add_argument("--kind", choices=("agent", "policy"), default="agent")
         else:
-            sub.add_argument("file", type=Path, nargs="?", help="Agent document.")
+            agent = sub.add_mutually_exclusive_group()
+            agent.add_argument(
+                "file",
+                type=Path,
+                nargs="?",
+                metavar="AGENT",
+                help="Agent document before --policy.",
+            )
+            agent.add_argument(
+                "--agent",
+                type=Path,
+                action="append",
+                metavar="AGENT",
+                help="Explicit agent document, including after --policy.",
+            )
             sub.add_argument(
                 "--policy",
                 type=Path,
@@ -91,10 +105,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     if sum(hasattr(args, k) for k in ("verbose", "quiet", "log_level")) > 1:
         raise InputError("Select one verbosity option.")
     if args.command == "audit" and args.file is None:
-        # A leading --policy with nargs="+" also consumes a trailing agent path.
-        if len(args.policy) < 2:
-            raise InputError("An agent file and at least one policy are required.")
-        args.file = args.policy.pop()
+        if not args.agent or len(args.agent) != 1:
+            raise InputError(
+                "Provide exactly one agent file before --policy or use --agent FILE."
+            )
+        args.file = args.agent[0]
     return args
 
 

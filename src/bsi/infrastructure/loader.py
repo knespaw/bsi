@@ -1,4 +1,4 @@
-"""Read bounded, unambiguous JSON, TOML and YAML documents."""
+"""Read unambiguous JSON, TOML and YAML documents."""
 
 import json
 import logging
@@ -12,7 +12,6 @@ import yaml
 from bsi.infrastructure.events import event
 
 FORMATS: tuple[str, ...] = (".json", ".toml", ".yaml", ".yml")
-MAX_BYTES: int = 1_048_576
 MAX_DEPTH: int = 32
 MAX_ITEMS: int = 1024
 
@@ -91,11 +90,7 @@ class DocumentLoader:
         try:
             if not path.is_file():
                 raise InputError("Expected an accessible regular file.")
-            with path.open("rb") as stream:
-                raw: bytes = stream.read(MAX_BYTES + 1)
-            if len(raw) > MAX_BYTES:
-                raise InputError("Document exceeds 1 MiB.")
-            text: str = raw.decode("utf-8")
+            text: str = path.read_bytes().decode("utf-8")
             data: object
             if suffix == ".json":
                 data = json.loads(text, object_pairs_hook=_unique)

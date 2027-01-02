@@ -1,10 +1,12 @@
 """Typed policy comparisons over a bounded set of public declaration fields."""
 
 from collections.abc import Mapping
+from dataclasses import replace
 from functools import cached_property
-from typing import ClassVar, Literal, Self, get_args, get_origin
+from typing import Literal, Self, get_args, get_origin
 
-from pydantic import Field, model_validator
+from pydantic import Field, TypeAdapter, model_validator
+from pydantic_core import PydanticCustomError
 
 from bsi.domain.models import (
     Accountability,
@@ -14,18 +16,21 @@ from bsi.domain.models import (
     Count,
     Credential,
     Delegation,
+    ExactVersion,
     Instructions,
     Isolation,
     Limits,
     MCPServer,
     Memory,
     Model,
+    PinnedReference,
+    PublicMessage,
     Record,
     Resource,
     Tool,
     Transfer,
 )
-from bsi.domain.rule import Outcome, SecurityRule
+from bsi.domain.rule import Outcome, RuleNumber, SecurityRule, Status
 
 type Operand = str | Count | bool | tuple[str, ...]
 type Context = dict[str, Record]
@@ -52,6 +57,8 @@ _MANY: dict[str, type[Record]] = {
 class Predicate(Record):
     """Select one public leaf, with no expressions or arbitrary attribute paths."""
 
+    num: RuleNumber
+    message: PublicMessage | None = None
     field: str
     op: Literal["eq", "in", "at_most", "at_least", "subset_of", "includes"]
     value: Operand
@@ -109,6 +116,14 @@ class Predicate(Record):
             and not set(values).issubset(choices)
         ):
             raise ValueError("Unknown enumerated value.")
+        if annotation is ExactVersion or annotation is PinnedReference:
+            adapter: TypeAdapter[str] = (
+                TypeAdapter(ExactVersion)
+                if annotation is ExactVersion
+                else TypeAdapter(PinnedReference)
+            )
+            for value in values:
+                adapter.validate_python(value, strict=True)
         return self
 
     def matches(self, context: Context, derived: dict[str, Operand]) -> bool | None:
@@ -120,8 +135,7 @@ class Predicate(Record):
             else getattr(context[group], name)
         )
         if actual is None or (
-            actual == "unknown"
-            and self.field in ("model.revision", "limits.max_duration_seconds")
+            actual == "unknown" and self.field == "limits.max_duration_seconds"
         ):
             return None
         if self.op == "eq":
@@ -140,16 +154,10 @@ class Predicate(Record):
 class ConditionalRule(SecurityRule):
     """Evaluate every matching entity independently against the same requirements."""
 
-    repeatable: ClassVar[bool] = True
     kind: Literal["conditional"]
     when: tuple[Predicate, ...] = Field(default=(), max_length=16)
     require: tuple[Predicate, ...] = Field(min_length=1, max_length=16)
     mode: Literal["all", "any"] = "all"
-
-    @property
-    def checked_fields(self) -> frozenset[str]:
-        """Both selectors and requirements reserve a field across policy files."""
-        return frozenset(p.field for p in (*self.when, *self.require))
 
     @cached_property
     def collection(self) -> str | None:
@@ -165,6 +173,15 @@ class ConditionalRule(SecurityRule):
     @model_validator(mode="after")
     def validate_collection(self) -> Self:
         """Resolve the target once and reject ambiguous collections at load time."""
+        numbers: set[int] = set()
+        for item in (*self.when, *self.require):
+            if item.num in numbers:
+                raise PydanticCustomError(
+                    "rule_number",
+                    "Duplicate number {num} in section {section}.",
+                    {"num": item.num, "section": self.id},
+                )
+            numbers.add(item.num)
         _ = self.collection
         return self
 
@@ -181,29 +198,53 @@ class ConditionalRule(SecurityRule):
         self, context: Context, derived: dict[str, Operand]
     ) -> Outcome:
         """Apply selectors, then requirements, to a single entity."""
-        unknown: str | None = None
+
+        def outcome(status: Status, item: Predicate) -> Outcome:
+            detail: str = ""
+            if status == "FAIL" and (
+                isinstance(item.value, int)
+                or item.op == "eq"
+                and item.field
+                in {
+                    "model.hosting",
+                    "model.revision",
+                    "instructions.version",
+                    "model.engine_version",
+                    "tools.version",
+                    "mcp_servers.version",
+                }
+            ):
+                group, _, name = item.field.partition(".")
+                actual: int | str = getattr(context[group], name)
+                comparison: str = (
+                    item.op.replace("_", " ") if item.op != "eq" else "exactly"
+                )
+                detail = f"Expected {comparison} {item.value}, got {actual}."
+            return Outcome(status, item.field, item.num, detail, item.message)
+
+        unknown: Predicate | None = None
         for predicate in self.when:
             result: bool | None = predicate.matches(context, derived)
             if result is False:
-                return "NOT_APPLICABLE", predicate.field
+                return outcome("NOT_APPLICABLE", predicate)
             if result is None:
-                unknown = predicate.field
+                unknown = predicate
         if unknown:
-            return "UNKNOWN", unknown
+            return outcome("UNKNOWN", unknown)
         for predicate in self.require:
             result = predicate.matches(context, derived)
             if result is None:
-                unknown = predicate.field
+                unknown = predicate
             elif self.mode == "all" and not result:
-                return "FAIL", predicate.field
+                return outcome("FAIL", predicate)
             elif self.mode == "any" and result:
-                return "PASS", predicate.field
+                return outcome("PASS", predicate)
         if unknown:
-            return "UNKNOWN", unknown
-        return ("PASS" if self.mode == "all" else "FAIL"), self.require[0].field
+            return outcome("UNKNOWN", unknown)
+        return outcome("PASS" if self.mode == "all" else "FAIL", self.require[0])
 
     def _evaluate(self, agent: AgentConfiguration) -> Outcome:
-        """Keep the first decisive path. Never expose a field value in findings."""
+        """Keep the first decisive path. Only include public comparisons."""
         context: Context = {key: getattr(agent, key) for key in _SINGLE}
         derived: dict[str, Operand] = {}
         if any(p.field == "instructions.sections" for p in (*self.when, *self.require)):
@@ -217,14 +258,14 @@ class ConditionalRule(SecurityRule):
             return self._evaluate_entity(context, derived)
         rows: tuple[Record, ...] | None = getattr(agent, target)
         if rows is None:
-            return "UNKNOWN", target
+            return Outcome("UNKNOWN", target)
         sources: dict[str, str] = {}
         kinds: dict[str, str] = {}
         if target == "transfers":
             sources = {r.id: r.classification for r in agent.resources}
             kinds = {t.id: t.kind for t in agent.tools}
             kinds[agent.model.id] = "model"
-        outcome: Outcome = ("NOT_APPLICABLE", target)
+        outcome: Outcome = Outcome("NOT_APPLICABLE", target)
         for index, row in enumerate(rows):
             context[target] = row
             if isinstance(row, Transfer):
@@ -232,13 +273,15 @@ class ConditionalRule(SecurityRule):
                 derived["transfers.destination_kind"] = kinds.get(
                     row.destination, "fallback"
                 )
-            status, path = self._evaluate_entity(context, derived)
+            candidate: Outcome = self._evaluate_entity(context, derived)
+            status, path = candidate.status, candidate.path
             if path.startswith(target + "."):
                 path = f"{target}[{index}].{path.split('.')[1]}"
+                candidate = replace(candidate, path=path)
             if status == "FAIL":
-                return status, path
+                return candidate
             if status == "UNKNOWN" or (
-                status == "PASS" and outcome[0] == "NOT_APPLICABLE"
+                status == "PASS" and outcome.status == "NOT_APPLICABLE"
             ):
-                outcome = status, path
+                outcome = candidate
         return outcome

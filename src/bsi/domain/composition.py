@@ -4,6 +4,9 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Self
 
+from pydantic_core import PydanticCustomError
+
+from bsi.domain.conflicts import validate_sections
 from bsi.domain.policy import Rule, SecurityPolicy
 
 
@@ -15,6 +18,7 @@ class PolicyConflict(ValueError):
 class PolicyBundle:
     """Preserve file order and all distinct policy revisions for reporting."""
 
+    schema_version: str
     id: str
     version: str
     rules: tuple[Rule, ...]
@@ -25,7 +29,6 @@ class PolicyBundle:
         first: SecurityPolicy | None = None
         versions: dict[str, None] = {}
         ids: dict[str, int] = {}
-        owners: dict[str, int] = {}
         rules: list[Rule] = []
         for index, part in enumerate(parts, start=1):
             if first is None:
@@ -41,13 +44,12 @@ class PolicyBundle:
                         f"Duplicate rule ID in policy parts {ids[rule.id]} and {index}."
                     )
                 ids[rule.id] = index
-                for field in sorted(rule.checked_fields):
-                    owner: int = owners.setdefault(field, index)
-                    if owner != index:
-                        raise PolicyConflict(
-                            f"Policy parts {owner} and {index} both check {field}."
-                        )
                 rules.append(rule)
+            if index > 1:
+                try:
+                    validate_sections(tuple(rules))
+                except PydanticCustomError as exc:
+                    raise PolicyConflict(f"Policy part {index}. {exc}") from None
         if first is None:
             raise PolicyConflict("At least one policy document is required.")
-        return cls(first.id, ", ".join(versions), tuple(rules))
+        return cls(first.schema_version, first.id, ", ".join(versions), tuple(rules))

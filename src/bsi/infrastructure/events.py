@@ -52,6 +52,10 @@ def event(
     encoding: str | None = None,
     decision: str | None = None,
     count: int | None = None,
+    section: str | None = None,
+    num: int | None = None,
+    field_path: str | None = None,
+    part: int | None = None,
     reason: str | None = None,
 ) -> None:
     """Emit safe metadata. Never pass document values or raw exceptions."""
@@ -65,6 +69,10 @@ def event(
         "decision": decision,
         "count": count,
         "reason": reason,
+        "section": section,
+        "num": num,
+        "field_path": field_path,
+        "part": part,
     }
     context: dict[str, str | int] = {
         key: value for key, value in fields.items() if value is not None

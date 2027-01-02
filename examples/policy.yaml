@@ -5,6 +5,7 @@ rules:
   - id: MOD-001
     severity: critical
     kind: model
+    num: 1
     expected:
       provider: in-house
       hosting: local
@@ -16,16 +17,19 @@ rules:
   - id: INS-001
     severity: high
     kind: instructions
+    num: 1
     version: "1.0"
     digest: "d6a5ca2a3b8dab79f8cbb3886524a45273a01765101bc0ba2f479fc6da4e3219"
   - id: TLS-001
     severity: high
     kind: tools
+    num: 1
     allowed:
-      - {id: search, kind: mcp, version: "1.2.0", approval_required: true}
+      - {id: search, kind: mcp, server_id: search-service, version: "1.2.0", approval_required: true}
   - id: RES-001
     severity: high
     kind: resources
+    num: 1
     allowed_ids: [docs]
     environments: [dev]
     resource_kinds: [database]
@@ -33,40 +37,49 @@ rules:
   - id: DAT-001
     severity: critical
     kind: transfers
+    num: 1
     allowed_classes: [public, internal]
     destinations: [demo]
   - id: AUT-001
     severity: medium
     kind: autonomy
+    num: 1
     max_iterations: 10
   - id: LIM-001
     severity: high
     kind: max_duration
+    num: 1
     max_seconds: 600
   - id: LIM-002
     severity: medium
     kind: budget
+    num: 1
     max_tokens: 8000
     max_calls: 5
   - id: ISO-001
     severity: critical
     kind: isolation
+    num: 1
     allow_network: false
   - id: MEM-001
     severity: high
     kind: memory
+    num: 1
     max_days: 0
   - id: CRE-001
     severity: critical
     kind: credentials
+    num: 1
     allowed_stores: [vault]
     max_ttl_seconds: 300
   - id: DEL-001
     severity: medium
     kind: delegation
+    num: 1
     max_children: 0
     max_depth: 0
   - id: LOG-001
     severity: high
     kind: accountability
+    num: 1
     required_events: [access, decision]

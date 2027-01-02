@@ -6,4 +6,4 @@ rules:
     kind: conditional
     severity: critical
     require:
-      - {field: isolation.network, op: eq, value: false}
+      - {field: isolation.network, op: eq, value: false, num: 1}

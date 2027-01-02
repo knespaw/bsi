@@ -11,7 +11,7 @@ class ExampleRule(SecurityRule):
     """Supply an outcome without registering a new engine branch."""
 
     def _evaluate(self, agent: AgentConfiguration) -> Outcome:
-        return "FAIL", "tools[0].version"
+        return Outcome("FAIL", "tools[0].version")
 
 
 def test_rule_dispatch() -> None:
@@ -25,4 +25,4 @@ def test_rule_dispatch() -> None:
     assert result.field_path == "tools[0].version"
     assert result.reason_code == "EXAMPLE_VIOLATION"
     hosted: ExampleRule = rule.model_copy(update={"scope": "hosted"})
-    assert hosted.evaluate(agent) == ("NOT_APPLICABLE", "example")
+    assert hosted.evaluate(agent) == Outcome("NOT_APPLICABLE", "example")

@@ -48,7 +48,13 @@ def test_policy_arguments(tmp_path: Path, capsys: pytest.CaptureFixture[str]) ->
     assert main(["validate", "a", "b"]) == 2
     assert main(["audit", "--policy", "examples/policies"]) == 2
     assert main(["validate", "examples/policies", "--kind", "policy"]) == 0
-    args: list[str] = ["audit", "--policy", "examples/policies", "examples/agent.toml"]
+    args: list[str] = [
+        "audit",
+        "--policy",
+        "examples/policies",
+        "--agent",
+        "examples/agent.toml",
+    ]
     assert main(args) == 0
     target: Path = tmp_path / "report.json"
     assert main([*args, "-o", str(target)]) == 0
@@ -57,3 +63,15 @@ def test_policy_arguments(tmp_path: Path, capsys: pytest.CaptureFixture[str]) ->
     assert main([*args, "--output", str(target)]) == 2
     assert target.read_text() == expected
     assert "OUTPUT_ERROR" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--agent", "a", "--agent", "b"],
+        ["a", "--agent", "b"],
+    ],
+)
+def test_duplicate_agent(args: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["audit", *args, "--policy", "examples/policies"]) == 2
+    assert "Invalid agent" not in capsys.readouterr().err

@@ -27,7 +27,8 @@ def test_cli() -> None:
     records: list[dict[str, str | int]] = [
         json.loads(line) for line in result.stderr.splitlines()
     ]
-    assert len(records) == 19
+    assert sum(r["message"] == "Rule evaluated" for r in records) == 13
+    assert any(r.get("section") == "LIM-001" and r["num"] == 1 for r in records)
     assert records[1]["class"] == "DocumentLoader"
     assert records[1]["function"] == "read"
     for record in records:

@@ -6,4 +6,6 @@ version = "1.0"
 id = "LIM-001"
 kind = "max_duration"
 severity = "high"
+num = 1
+message = "Shorten the task or split it into smaller runs."
 max_seconds = 600

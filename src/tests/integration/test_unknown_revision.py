@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 def test_unknown_revision(tmp_path: Path) -> None:
-    """Surface missing evidence as exit 3 with a diagnostic finding."""
+    """Reject an unpinned revision before producing a report."""
     root: Path = Path(__file__).resolve().parents[3]
     examples: Path = root / "examples"
     original: str = (examples / "agent.toml").read_text(encoding="utf-8")
@@ -30,11 +30,6 @@ def test_unknown_revision(tmp_path: Path) -> None:
         capture_output=True,
         check=False,
     )
-    assert result.returncode == 3, result.stderr
-    report = json.loads(result.stdout)
-    assert report["decision"] == "INDETERMINATE"
-    assert [
-        (item["rule_id"], item["status"], item["reason_code"])
-        for item in report["results"]
-        if item["status"] != "PASS"
-    ] == [("MOD-001", "UNKNOWN", "MISSING_EVIDENCE")]
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert "model.revision" in json.loads(result.stderr)["message"]

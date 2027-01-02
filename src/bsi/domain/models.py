@@ -2,9 +2,25 @@
 
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
-type Identifier = Annotated[str, Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$")]
+from bsi.domain.inspection import public_text
+
+_VERSION = (
+    r"(?:v?[0-9]{1,12}(?:\.[0-9]{1,12}){0,3}|"
+    r"[0-9]{4}-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12][0-9]|3[01]))?|"
+    r"(?:sha256:)?[a-f0-9]{64})"
+)
+type ExactVersion = Annotated[str, Field(pattern=rf"^{_VERSION}$")]
+type PinnedReference = Annotated[
+    str, Field(pattern=rf"^[a-zA-Z0-9][a-zA-Z0-9._-]{{0,63}}@{_VERSION}$")
+]
+type PublicMessage = Annotated[str, Field(max_length=240), AfterValidator(public_text)]
+type Identifier = Annotated[
+    str,
+    Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$"),
+    AfterValidator(public_text),
+]
 type Count = Annotated[int, Field(ge=0, le=2**63 - 1)]
 type Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 type Hosting = Literal["local", "hosted"]
@@ -27,10 +43,10 @@ class Model(Record):
     hosting: Hosting
     provider: Identifier
     id: Identifier
-    revision: str
+    revision: ExactVersion
     endpoint: str
     region: str
-    fallbacks: tuple[str, ...]
+    fallbacks: tuple[PinnedReference, ...]
     allowed_classes: tuple[Classification, ...] | None = None
     retention_days: Count | None = None
     training_allowed: bool | None = None
@@ -39,13 +55,13 @@ class Model(Record):
     artifact_source: str | None = None
     weights_format: str | None = None
     weights_digest: Digest | None = None
-    engine_version: str | None = None
-    adapters: tuple[str, ...] | None = None
+    engine_version: ExactVersion | None = None
+    adapters: tuple[PinnedReference, ...] | None = None
     custom_code: bool | None = None
 
 
 class Instructions(Record):
-    version: str
+    version: ExactVersion
     text: str = Field(repr=False)
     dynamic: bool
     source: str | None = None
@@ -60,7 +76,7 @@ class MCPServer(Record):
     """A pinned server declaration, independent of the tools it exposes."""
 
     id: Identifier
-    version: str
+    version: ExactVersion
     publisher: Identifier
     transport: Literal["stdio", "streamable-http", "sse"]
     endpoint: str
@@ -72,7 +88,7 @@ class MCPServer(Record):
 
 class Tool(Record):
     id: Identifier
-    version: str
+    version: ExactVersion
     kind: Literal["tool", "mcp"]
     approval_required: bool
     server_id: Identifier | None = None
@@ -166,7 +182,7 @@ class Delegation(Record):
     max_children: Count
     max_depth: Count
     shared_budget: bool
-    child_models: tuple[str, ...] | None = None
+    child_models: tuple[PinnedReference, ...] | None = None
     inherit_restrictions: bool | None = None
     share_memory: bool | None = None
     share_credentials: bool | None = None
@@ -185,6 +201,7 @@ class AgentConfiguration(Record):
     """Require an explicit declaration for every security domain."""
 
     schema_version: Literal["1.0"]
+    version: ExactVersion
     agent_id: Identifier
     model: Model
     instructions: Instructions
@@ -214,9 +231,10 @@ class AgentConfiguration(Record):
             if tool.server_id is not None:
                 if tool.kind != "mcp" or tool.server_id not in servers:
                     raise ValueError("Invalid MCP server reference.")
-            elif tool.kind == "mcp" and self.mcp_servers is not None:
+            elif tool.kind == "mcp":
                 raise ValueError("An MCP tool must identify its declared server.")
-        for fallback in self.model.fallbacks:
+        for reference in self.model.fallbacks:
+            fallback: str = reference.partition("@")[0]
             if fallback in sources or fallback in targets:
                 raise ValueError("Ambiguous fallback identifier.")
             targets.add(fallback)

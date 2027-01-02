@@ -6,7 +6,6 @@ from pathlib import Path
 import pytest
 
 from bsi.infrastructure.loader import (
-    MAX_BYTES,
     MAX_DEPTH,
     MAX_ITEMS,
     DocumentLoader,
@@ -35,7 +34,6 @@ from bsi.infrastructure.loader import (
         ("yaml", "a: " + "[" * MAX_DEPTH + "]" * MAX_DEPTH),
         ("json", '{"a":' + "[" * MAX_DEPTH + "]" * MAX_DEPTH + "}"),
         ("json", json.dumps({"a": [1] * (MAX_ITEMS + 1)})),
-        ("json", "{}" + " " * (MAX_BYTES - 1)),
     ],
 )
 def test_bad_input(tmp_path: Path, suffix: str, text: str) -> None:
@@ -59,7 +57,7 @@ def test_boundaries(tmp_path: Path) -> None:
         + "]" * (MAX_DEPTH - 2)
         + "}"
     )
-    path.write_text(text.ljust(MAX_BYTES))
+    path.write_text(text)
     assert json.loads(DocumentLoader().read(path)) == json.loads(text)
 
 
@@ -70,7 +68,7 @@ def test_read_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def denied(*args: object, **kwargs: object) -> None:
         raise PermissionError
 
-    monkeypatch.setattr(Path, "open", denied)
+    monkeypatch.setattr(Path, "read_bytes", denied)
     with pytest.raises(InputError, match="Cannot read"):
         DocumentLoader().read(path)
 
@@ -93,3 +91,14 @@ def test_policy_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(Path, "iterdir", denied)
     with pytest.raises(InputError, match="Cannot list"):
         list(policy_files([tmp_path]))
+
+
+@pytest.mark.parametrize("suffix", ["json", "toml", "yaml"])
+def test_large_document(tmp_path: Path, suffix: str) -> None:
+    """Read a complete value beyond the previous one MiB boundary."""
+    value: str = "x" * (1024 * 1024) + "tail"
+    path: Path = tmp_path / f"large.{suffix}"
+    path.write_text(
+        f'key = "{value}"' if suffix == "toml" else json.dumps({"key": value})
+    )
+    assert json.loads(DocumentLoader().read(path))["key"] == value

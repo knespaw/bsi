@@ -1,12 +1,33 @@
 """Common evaluation contract for built-in and conditional policy clauses."""
 
 from abc import ABC, abstractmethod
-from typing import ClassVar, Final, Literal, final
+from dataclasses import dataclass
+from typing import Annotated, Final, Literal, final
 
-from bsi.domain.models import AgentConfiguration, Hosting, Identifier, Record
+from pydantic import Field
+
+from bsi.domain.models import (
+    AgentConfiguration,
+    Hosting,
+    Identifier,
+    PublicMessage,
+    Record,
+)
 
 type Status = Literal["PASS", "FAIL", "UNKNOWN", "NOT_APPLICABLE"]
-type Outcome = tuple[Status, str]
+type RuleNumber = Annotated[int, Field(gt=0, le=2**31 - 1)]
+
+
+@dataclass(frozen=True, slots=True)
+class Outcome:
+    """One decisive check with optional public evidence."""
+
+    status: Status
+    path: str
+    num: int | None = None
+    detail: str = ""
+    message: str | None = None
+
 
 _FIELD_PATHS: Final[dict[str, str]] = {
     "max_duration": "limits.max_duration_seconds",
@@ -21,13 +42,13 @@ class SecurityRule(Record, ABC):
     kind: str
     severity: Literal["low", "medium", "high", "critical"]
     scope: Hosting | Literal["all"] = "all"
-    repeatable: ClassVar[bool] = False
+    message: PublicMessage | None = None
 
     @final
     def evaluate(self, agent: AgentConfiguration) -> Outcome:
         """Return a status and safe field path for one policy clause."""
         if self.scope not in ("all", agent.model.hosting):
-            return "NOT_APPLICABLE", self.field_path
+            return Outcome("NOT_APPLICABLE", self.field_path)
         return self._evaluate(agent)
 
     @property
@@ -38,8 +59,19 @@ class SecurityRule(Record, ABC):
     def _outcome(self, passed: bool | None) -> Outcome:
         """Translate a simple check into a finding without exposing its value."""
         status: Status = "UNKNOWN" if passed is None else "PASS" if passed else "FAIL"
-        return status, self.field_path
+        return Outcome(status, self.field_path)
 
     @abstractmethod
     def _evaluate(self, agent: AgentConfiguration) -> Outcome:
         """Evaluate a configuration already matched to the hosting scope."""
+
+
+class BuiltinRule(SecurityRule):
+    """A built-in section has exactly one numbered check."""
+
+    num: RuleNumber = 1
+
+    def _limit(self, path: str, actual: int, maximum: int) -> Outcome:
+        return Outcome(
+            "FAIL", path, self.num, f"Expected at most {maximum}, got {actual}."
+        )

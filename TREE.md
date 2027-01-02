@@ -42,6 +42,8 @@ bsi/
 │   │   │   ├── __init__.py
 │   │   │   ├── composition.py
 │   │   │   ├── conditions.py
+│   │   │   ├── conflicts.py              # Overlap and constraint analysis
+│   │   │   ├── inspection.py             # Offline instruction and metadata checks
 │   │   │   ├── models.py
 │   │   │   ├── policy.py
 │   │   │   └── rule.py                   # Shared evaluation contract
@@ -54,19 +56,25 @@ bsi/
 │   └── tests/
 │       ├── integration/                  # End-to-end CLI and tooling tests
 │       │   ├── test_advanced_audit.py
+│       │   ├── test_agent_argument.py
 │       │   ├── test_cli.py
 │       │   ├── test_example_validation.py
 │       │   ├── test_hosted_audit.py
+│       │   ├── test_instruction_audit.py
 │       │   ├── test_invalid_examples.py
+│       │   ├── test_numbered_policy.py
 │       │   ├── test_policy_conflict.py
 │       │   ├── test_policy_sources.py
 │       │   ├── test_start.py
 │       │   ├── test_typecheck.py
-│       │   └── test_unknown_revision.py
+│       │   ├── test_unknown_revision.py
+│       │   └── test_version_contract.py
 │       └── unit/                         # Unit tests
 │           ├── test_audit.py
 │           ├── test_composition.py
 │           ├── test_conditions.py
+│           ├── test_conflicts.py
+│           ├── test_inspection.py
 │           ├── test_loader.py
 │           ├── test_main.py
 │           ├── test_models.py

@@ -7,6 +7,7 @@
       "id": "LIM-002",
       "kind": "budget",
       "severity": "medium",
+      "num": 1,
       "max_tokens": 8000,
       "max_calls": 5
     }

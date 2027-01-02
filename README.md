@@ -35,10 +35,22 @@ and [v1 input contract](docs/contracts.md) for rule semantics and limitations.
 ./scripts/start.sh audit examples/agent.toml --policy examples/policies/01-duration.toml examples/policies/02-network.yaml --policy examples/policies/03-budget.json
 ```
 
-The two audits evaluate the same three rules. Give the agent path first.
+The two audits evaluate the same three rules. Supply the agent path before
+`--policy`, or use `--agent` to identify it explicitly in either position.
+
+```bash
+./scripts/start.sh audit --policy examples/policies --agent examples/agent.toml
+```
+
+All paths immediately following `--policy` belong to the policy list.
+A missing or duplicate agent is a usage error (exit 2). The CLI never
+guesses which input is the agent.
+
 Use one or more files or directories after `--policy`, or repeat the option.
 Directory expansion is nonrecursive and ordered by filename. Keep reports
 outside the policy directory because every supported document there is input.
+The application imposes no file size, total byte or file count limit.
+Each file is parsed in memory. Document structure limits still apply.
 
 Use `-o PATH` or `--output PATH` on `audit` for a JSON copy, independent of
 `--format`. Without it, nothing is saved. The parent directory must exist
@@ -49,6 +61,25 @@ returns 2 with an OUTPUT_ERROR diagnostic.
 
 See the [composition contract](docs/contracts.md#combining-policy-documents)
 and [Stage I review](docs/stage-i-review.md).
+
+### Policy checks and findings
+
+Each section has a unique ID across all policy files. Number its predicates
+with positive integers unique across both `when` and `require`. The same
+field can be constrained by several sections. For example, a 300-second
+minimum and a 600-second maximum are compatible. A 601-second minimum
+conflicts with that maximum and stops validation before the audit.
+
+Pin the agent and policy versions, model revision, instruction version,
+tools and MCP servers. Use `id@version` for fallback models, adapters and
+child models. Unpinned versions, including `latest` and `unknown`, are invalid.
+Every audit also inspects inline instructions offline for possible secrets,
+prompt injection and unsafe actions. See [coverage and limitations](docs/contracts.md#instruction-inspection).
+
+A failed limit check identifies the section and rule, then gives the safe
+comparison, for example `LIM-001#1` and `Expected at most 600, got 601.`
+Add a public `message` to a section or predicate for organization guidance.
+Treat IDs, versions and these notes as public report data.
 
 ### Conditional policies
 
@@ -87,7 +118,8 @@ Logs use JSON Lines on stderr. Each event includes a UTC timestamp with
 milliseconds, severity, process and thread names and IDs, source file,
 function, line number and message. Class methods include their class name.
 Optional context includes command, document kind, format, decision, rule
-count and diagnostic reason. Keep identifiers free of sensitive data.
+count and diagnostic reason. Debug events include policy part numbers,
+section IDs, decisive rule numbers, safe field paths and status counts. Keep identifiers free of sensitive data.
 Redirect stderr separately to retain events in a file.
 
 Exit codes are 0 for valid input or compliance, 1 for policy violations,
@@ -101,7 +133,10 @@ flowchart TD
     A[Agent configuration] --> V[Validate and normalize]
     P[Organization policy] --> V
     V -->|Invalid input| X[Safe diagnostic]
-    V -->|Valid input| E[Evaluate applicable rules]
+    V -->|Valid input| C[Check policy consistency and schema agreement]
+    C -->|Conflict| X
+    C -->|Compatible| H[Inspect inline instructions]
+    H --> E[Evaluate applicable rules]
     E --> R[CLI and JSON audit report]
     E -->|Compliant| S[Sign configuration attestation]
     E -->|Violation or insufficient evidence| D[Withhold approval]

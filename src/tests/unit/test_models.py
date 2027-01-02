@@ -15,9 +15,9 @@ from bsi.infrastructure.loader import InputError
         ("server_id: database", "server_id: missing"),
         ("kind: mcp", "kind: tool"),
         ("server_id: database", ""),
-        ("[remote-backup]", "[analyst-model]"),
-        ("[remote-backup]", "[remote-backup, remote-backup]"),
-        ("[remote-backup]", "[]"),
+        ("[remote-backup@2.1.0]", "[analyst-model@1]"),
+        ("[remote-backup@2.1.0]", "[remote-backup@1, remote-backup@2]"),
+        ("[remote-backup@2.1.0]", "[]"),
         ('version: "2.0.1"', 'version: "2.0.1"\n    artifact_digest: wrong'),
         ("max_cost_usd_cents: 50", "max_cost_usd_cents: 1.2"),
     ],
@@ -53,3 +53,13 @@ def test_agent_round_trip(filename: str) -> None:
         Path("examples") / filename, AgentConfiguration
     )
     assert AgentConfiguration.model_validate_json(agent.model_dump_json()) == agent
+
+
+def test_mcp_requires_inventory() -> None:
+    agent: AgentConfiguration = AuditService().validate(
+        Path("examples/agent.toml"), AgentConfiguration
+    )
+    tool = agent.tools[0].model_copy(update={"server_id": None})
+    incomplete = agent.model_copy(update={"tools": (tool,), "mcp_servers": None})
+    with pytest.raises(ValueError, match="identify its declared server"):
+        AgentConfiguration.model_validate_json(incomplete.model_dump_json())
