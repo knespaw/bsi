@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from bsi.application.audit import AuditReport, AuditService
+from bsi.application.audit import AuditReport, AuditService, RuleResult
 from bsi.infrastructure.loader import InputError
 
 AGENT: Path = Path("examples/agent.toml")
@@ -139,3 +139,37 @@ def test_invalid_condition_diagnostic(tmp_path: Path) -> None:
         AuditService().audit(AGENT, path)
     assert "rules[0].require[1]" in str(error.value)
     assert "SENSITIVE" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    ("duration", "scope", "status", "reason"),
+    [
+        ("600", "all", "PASS", "SATISFIED"),
+        ("601", "local", "FAIL", "DURATION_EXCEEDED"),
+        ('"unknown"', "all", "UNKNOWN", "MISSING_EVIDENCE"),
+        ("601", "hosted", "NOT_APPLICABLE", "SCOPE_MISMATCH"),
+    ],
+)
+def test_rule_result_metadata(
+    tmp_path: Path, duration: str, scope: str, status: str, reason: str
+) -> None:
+    """Preserve field overrides and distinguish fixed and derived reason codes."""
+    agent: Path = tmp_path / "agent.toml"
+    agent.write_text(
+        AGENT.read_text().replace("= 600", f"= {duration}").replace("8000", "8001")
+    )
+    policy: Path = tmp_path / "policy.yaml"
+    policy.write_text(
+        POLICY.read_text().replace(
+            "kind: max_duration", f"kind: max_duration\n    scope: {scope}"
+        )
+    )
+    report: AuditReport = AuditService().audit(agent, policy)
+    findings: dict[str, RuleResult] = {
+        result.rule_id: result for result in report.results
+    }
+    assert findings["LIM-001"].field_path == "limits.max_duration_seconds"
+    assert findings["LIM-001"].status == status
+    assert findings["LIM-001"].reason_code == reason
+    assert findings["LIM-002"].field_path == "limits"
+    assert findings["LIM-002"].reason_code == "BUDGET_VIOLATION"

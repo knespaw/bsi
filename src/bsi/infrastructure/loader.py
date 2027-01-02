@@ -109,5 +109,5 @@ class DocumentLoader:
             raise
         except OSError:
             raise InputError("Cannot read the input file.") from None
-        except ValueError, yaml.YAMLError, RecursionError, OverflowError:
+        except (ValueError, yaml.YAMLError, RecursionError, OverflowError):  # fmt: skip
             raise InputError(f"Invalid UTF-8 {suffix[1:].upper()} document.") from None

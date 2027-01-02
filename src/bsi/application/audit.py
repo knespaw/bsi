@@ -2,7 +2,7 @@
 
 import logging
 from pathlib import Path
-from typing import Literal
+from typing import Final, Literal
 
 from pydantic import ValidationError
 
@@ -13,6 +13,17 @@ from bsi.infrastructure.events import event
 from bsi.infrastructure.loader import DocumentLoader, InputError
 
 type Decision = Literal["COMPLIANT", "NON_COMPLIANT", "INDETERMINATE"]
+
+_FIELD_PATHS: Final[dict[str, str]] = {
+    "max_duration": "limits.max_duration_seconds",
+    "budget": "limits",
+}
+_STATUS_REASONS: Final[dict[Status, str]] = {
+    "PASS": "SATISFIED",
+    "NOT_APPLICABLE": "SCOPE_MISMATCH",
+    "UNKNOWN": "MISSING_EVIDENCE",
+}
+_FAILURE_REASONS: Final[dict[str, str]] = {"max_duration": "DURATION_EXCEEDED"}
 
 
 class RuleResult(Record):
@@ -57,10 +68,8 @@ class PolicyEngine:
 
     @staticmethod
     def evaluate_rule(agent: AgentConfiguration, rule: Rule) -> RuleResult:
-        path: str = {
-            "max_duration": "limits.max_duration_seconds",
-            "budget": "limits",
-        }.get(rule.kind, rule.kind)
+        """Resolve the field and reason, deriving violation codes only on failure."""
+        path: str = _FIELD_PATHS.get(rule.kind, rule.kind)
         status: Status
         if rule.scope not in ("all", agent.model.hosting):
             status = "NOT_APPLICABLE"
@@ -69,14 +78,11 @@ class PolicyEngine:
         else:
             passed: bool | None = rule.check(agent)
             status = "UNKNOWN" if passed is None else "PASS" if passed else "FAIL"
-        reason: str = {
-            "PASS": "SATISFIED",
-            "NOT_APPLICABLE": "SCOPE_MISMATCH",
-            "UNKNOWN": "MISSING_EVIDENCE",
-            "FAIL": "DURATION_EXCEEDED"
-            if rule.kind == "max_duration"
-            else f"{rule.kind.upper()}_VIOLATION",
-        }[status]
+        reason: str
+        if status == "FAIL":
+            reason = _FAILURE_REASONS.get(rule.kind) or f"{rule.kind.upper()}_VIOLATION"
+        else:
+            reason = _STATUS_REASONS[status]
         event(
             logging.DEBUG,
             "Rule evaluated",

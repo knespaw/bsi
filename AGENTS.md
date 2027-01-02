@@ -3,7 +3,8 @@
 
 ## Overview
 
-TODO
+This repository implements a vendor-agnostic Python application which verifies and approves (or denies) an 
+arbitrary agent configuration checked against a pre-defined organization's policy.
 
 See [README.md](README.md) for additional information. [TREE](TREE.md) presents the whole
 repository tree and describes each relevant component. [Makefile](Makefile) contains a set of preferred commands for
