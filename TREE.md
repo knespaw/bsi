@@ -37,7 +37,8 @@ bsi/
 │   │   │   ├── __init__.py
 │   │   │   ├── conditions.py
 │   │   │   ├── models.py
-│   │   │   └── policy.py
+│   │   │   ├── policy.py
+│   │   │   └── rule.py                   # Shared evaluation contract
 │   │   ├── infrastructure/               # File parsing and event logging
 │   │   │   ├── __init__.py
 │   │   │   ├── events.py
@@ -59,6 +60,7 @@ bsi/
 │           ├── test_loader.py
 │           ├── test_main.py
 │           ├── test_models.py
+│           ├── test_rule.py
 │           ├── test_ruff.py
 │           └── test_scripts.py
 └── uv.lock                               # Pinned dependencies

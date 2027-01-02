@@ -185,3 +185,24 @@ severity = "medium"
 require = [{field = "limits.max_duration_seconds", op = "eq", value = 600}]
 """)
     assert AuditService().audit(agent, policy).exit_code == 0
+
+
+def test_cached_collection_on_copy() -> None:
+    """Changing either predicate set must discard the previous collection."""
+    selector: Predicate = Predicate(field="tools.kind", op="eq", value="mcp")
+    requirement: Predicate = Predicate(field="isolation.sandbox", op="eq", value=True)
+    rule: ConditionalRule = ConditionalRule(
+        id="A",
+        severity="high",
+        kind="conditional",
+        when=(selector,),
+        require=(requirement,),
+    )
+    assert rule.collection == "tools"
+    assert "collection" not in rule.model_dump()
+    single: ConditionalRule = rule.model_copy(update={"when": ()})
+    assert single.collection is None
+    resource: Predicate = Predicate(field="resources.max_rows", op="at_most", value=100)
+    changed: ConditionalRule = single.model_copy(update={"require": (resource,)})
+    assert changed.collection == "resources"
+    assert rule.collection == "tools"

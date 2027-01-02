@@ -1,6 +1,8 @@
 """Typed policy comparisons over a bounded set of public declaration fields."""
 
-from typing import Literal, Self, get_args, get_origin
+from collections.abc import Mapping
+from functools import cached_property
+from typing import ClassVar, Literal, Self, get_args, get_origin
 
 from pydantic import Field, model_validator
 
@@ -12,8 +14,6 @@ from bsi.domain.models import (
     Count,
     Credential,
     Delegation,
-    Hosting,
-    Identifier,
     Instructions,
     Isolation,
     Limits,
@@ -25,11 +25,10 @@ from bsi.domain.models import (
     Tool,
     Transfer,
 )
+from bsi.domain.rule import Outcome, SecurityRule
 
-type Status = Literal["PASS", "FAIL", "UNKNOWN", "NOT_APPLICABLE"]
 type Operand = str | Count | bool | tuple[str, ...]
 type Context = dict[str, Record]
-type Outcome = tuple[Status, str]
 
 _SINGLE: dict[str, type[Record]] = {
     "model": Model,
@@ -138,17 +137,16 @@ class Predicate(Record):
         return actual <= self.value if self.op == "at_most" else actual >= self.value
 
 
-class ConditionalRule(Record):
+class ConditionalRule(SecurityRule):
     """Evaluate every matching entity independently against the same requirements."""
 
-    id: Identifier
-    severity: Literal["low", "medium", "high", "critical"]
-    scope: Hosting | Literal["all"] = "all"
+    repeatable: ClassVar[bool] = True
     kind: Literal["conditional"]
     when: tuple[Predicate, ...] = Field(default=(), max_length=16)
     require: tuple[Predicate, ...] = Field(min_length=1, max_length=16)
     mode: Literal["all", "any"] = "all"
 
+    @cached_property
     def collection(self) -> str | None:
         """Allow one repeated group per rule to avoid accidental cross-products."""
         groups: set[str] = {
@@ -161,10 +159,23 @@ class ConditionalRule(Record):
 
     @model_validator(mode="after")
     def validate_collection(self) -> Self:
-        self.collection()
+        """Resolve the target once and reject ambiguous collections at load time."""
+        _ = self.collection
         return self
 
-    def _row(self, context: Context, derived: dict[str, Operand]) -> Outcome:
+    def model_copy(
+        self, *, update: Mapping[str, object] | None = None, deep: bool = False
+    ) -> Self:
+        """Discard the copied cache if the new predicates can change the target."""
+        copy: Self = super().model_copy(update=update, deep=deep)
+        if update and ("when" in update or "require" in update):
+            copy.__dict__.pop("collection", None)
+        return copy
+
+    def _evaluate_entity(
+        self, context: Context, derived: dict[str, Operand]
+    ) -> Outcome:
+        """Apply selectors, then requirements, to a single entity."""
         unknown: str | None = None
         for predicate in self.when:
             result: bool | None = predicate.matches(context, derived)
@@ -186,7 +197,7 @@ class ConditionalRule(Record):
             return "UNKNOWN", unknown
         return ("PASS" if self.mode == "all" else "FAIL"), self.require[0].field
 
-    def evaluate(self, agent: AgentConfiguration) -> Outcome:
+    def _evaluate(self, agent: AgentConfiguration) -> Outcome:
         """Keep the first decisive path. Never expose a field value in findings."""
         context: Context = {key: getattr(agent, key) for key in _SINGLE}
         derived: dict[str, Operand] = {}
@@ -196,9 +207,9 @@ class ConditionalRule(Record):
                 for line in agent.instructions.text.splitlines()
                 if line.startswith("#") and line.lstrip("#").startswith(" ")
             )
-        target: str | None = self.collection()
+        target: str | None = self.collection
         if target is None:
-            return self._row(context, derived)
+            return self._evaluate_entity(context, derived)
         rows: tuple[Record, ...] | None = getattr(agent, target)
         if rows is None:
             return "UNKNOWN", target
@@ -216,7 +227,7 @@ class ConditionalRule(Record):
                 derived["transfers.destination_kind"] = kinds.get(
                     row.destination, "fallback"
                 )
-            status, path = self._row(context, derived)
+            status, path = self._evaluate_entity(context, derived)
             if path.startswith(target + "."):
                 path = f"{target}[{index}].{path.split('.')[1]}"
             if status == "FAIL":

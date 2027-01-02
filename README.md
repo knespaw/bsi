@@ -37,6 +37,10 @@ requires confidential transfers to use the local primary model.
 ./scripts/start.sh audit examples/advanced-agent.yaml --policy examples/advanced-policy.yaml
 ```
 
+The organization defines the requirements in `advanced-policy.yaml`.
+The user submits `advanced-agent.yaml` for evaluation. This offline CLI
+accepts both paths from the caller. It does not authenticate the policy issuer.
+
 All 14 checks pass. In a copy of the [agent](examples/advanced-agent.yaml),
 change the destination of the second transfer to `remote-backup`. The
 `PRIVATE-ROUTE` rule will flag `transfers[1].destination_kind` and exit 1.

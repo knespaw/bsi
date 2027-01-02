@@ -6,18 +6,14 @@ from typing import Final, Literal
 
 from pydantic import ValidationError
 
-from bsi.domain.conditions import ConditionalRule, Status
 from bsi.domain.models import AgentConfiguration, Record
-from bsi.domain.policy import Rule, SecurityPolicy
+from bsi.domain.policy import SecurityPolicy
+from bsi.domain.rule import SecurityRule, Status
 from bsi.infrastructure.events import event
 from bsi.infrastructure.loader import DocumentLoader, InputError
 
 type Decision = Literal["COMPLIANT", "NON_COMPLIANT", "INDETERMINATE"]
 
-_FIELD_PATHS: Final[dict[str, str]] = {
-    "max_duration": "limits.max_duration_seconds",
-    "budget": "limits",
-}
 _STATUS_REASONS: Final[dict[Status, str]] = {
     "PASS": "SATISFIED",
     "NOT_APPLICABLE": "SCOPE_MISMATCH",
@@ -67,17 +63,9 @@ class PolicyEngine:
     """Evaluate every clause. Missing evidence takes precedence over failures."""
 
     @staticmethod
-    def evaluate_rule(agent: AgentConfiguration, rule: Rule) -> RuleResult:
+    def evaluate_rule(agent: AgentConfiguration, rule: SecurityRule) -> RuleResult:
         """Resolve the field and reason, deriving violation codes only on failure."""
-        path: str = _FIELD_PATHS.get(rule.kind, rule.kind)
-        status: Status
-        if rule.scope not in ("all", agent.model.hosting):
-            status = "NOT_APPLICABLE"
-        elif isinstance(rule, ConditionalRule):
-            status, path = rule.evaluate(agent)
-        else:
-            passed: bool | None = rule.check(agent)
-            status = "UNKNOWN" if passed is None else "PASS" if passed else "FAIL"
+        status, path = rule.evaluate(agent)
         reason: str
         if status == "FAIL":
             reason = _FAILURE_REASONS.get(rule.kind) or f"{rule.kind.upper()}_VIOLATION"
